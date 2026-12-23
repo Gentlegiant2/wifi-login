@@ -33,4 +33,8 @@ android {
 
 kotlin { jvmToolchain(17) }
 
-dependencies { implementation("androidx.webkit:webkit:1.12.1") }
+// Only for the unit tests; the app itself has no libraries.
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}

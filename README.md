@@ -1,9 +1,10 @@
 # wifi-login
 
-Logs in to a guest Wi-Fi portal from the phone.
+Logs in to the Airbus Atlantique Guest Wi-Fi portal automatically.
 
-Current build: **portal capture** only. Connect to the Wi-Fi, open the app, do the login inside it, tap
-**Save capture**. The file lands in Downloads. Do not commit capture files; this repo is public.
+Setup: open the app, enter your own details, read and accept the charter, turn on **Log in automatically**.
+It registers when needed (accounts last 24 hours) and only notifies you if something fails.
+On Samsung, set the app's battery use to Unrestricted.
 
 Each push to `main` publishes an APK release (install and update with Obtainium).
 The signing key in `app/test-key.p12` is a throwaway test key.
