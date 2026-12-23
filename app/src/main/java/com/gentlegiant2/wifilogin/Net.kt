@@ -27,7 +27,6 @@ import kotlin.concurrent.thread
 
 const val HOST = "https://controller.access.network"
 private const val JOB_NOW = 1
-private const val JOB_REPEAT = 2
 
 fun prefs(context: Context) = context.getSharedPreferences("app", Context.MODE_PRIVATE)
 
@@ -62,6 +61,7 @@ fun arm(context: Context) {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
     )
     runCatching { connectivity.unregisterNetworkCallback(wake) }
+    jobs.cancel(2) // The repeating check from version 0.2.
     if (!prefs(context).getBoolean("on", false)) {
         jobs.cancelAll()
         return
@@ -71,11 +71,6 @@ fun arm(context: Context) {
         .addCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
         .build()
     connectivity.registerNetworkCallback(portal, wake)
-    // Backstop for when the 24 hour account runs out while still connected.
-    jobs.schedule(
-        JobInfo.Builder(JOB_REPEAT, ComponentName(context, LoginJob::class.java))
-            .setPeriodic(15 * 60 * 1000L).setPersisted(true).build()
-    )
 }
 
 /** Android calls this when a Wi-Fi with a sign-in page appears, and after a restart or update. */
