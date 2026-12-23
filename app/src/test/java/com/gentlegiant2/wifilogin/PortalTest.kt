@@ -9,7 +9,7 @@ class PortalTest {
     private val start = """{"step":"LOGON","logon":{"policy":{"en":{"text":"Wifi Guest Charter AIRBUS Atlantic"}}}}"""
 
     private fun portal(sent: MutableList<String>, vararg answers: String) =
-        Portal { body -> sent.add(body); answers[sent.size - 1] }
+        Portal(post = { body -> sent.add(body); answers[sent.size - 1] })
 
     @Test fun registersThenLogsIn() {
         val sent = mutableListOf<String>()

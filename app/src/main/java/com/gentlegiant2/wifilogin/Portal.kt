@@ -20,7 +20,10 @@ sealed class Result {
 }
 
 /** The portal's own requests, in the order its page sends them. [post] sends one form body. */
-class Portal(private val post: (String) -> String) {
+class Portal(
+    private val registered: (Account) -> Unit = {},
+    private val post: (String) -> String,
+) {
     private fun send(vararg fields: Pair<String, String>) = JSONObject(
         post(fields.joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" })
     )
@@ -47,6 +50,8 @@ class Portal(private val post: (String) -> String) {
         val password = made?.optString("password").orEmpty()
         if (login.isEmpty() || password.isEmpty()) return Result.Failed("Registration refused" + reason(answer))
         val account = Account(login, password)
+        // Kept at once, so a failed login later does not register a second time.
+        registered(account)
         return if (authenticate(account)) Result.LoggedIn(account) else Result.Failed("Login refused")
     }
 

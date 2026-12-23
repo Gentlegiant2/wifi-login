@@ -47,8 +47,8 @@ fun wifiNetworks(context: Context): List<Network> {
 
 fun open(network: Network, address: String) =
     (network.openConnection(URL(address)) as HttpURLConnection).apply {
-        connectTimeout = 8000
-        readTimeout = 8000
+        connectTimeout = 15000
+        readTimeout = 30000
     }
 
 /** Turns the automatic login on or off to match the saved switch. */
@@ -106,23 +106,33 @@ fun logIn(context: Context): String = synchronized(lock) {
     }
     val network = wifiNetworks(context).firstOrNull() ?: return "Not on Wi-Fi."
     CookieHandler.setDefault(CookieManager())
-    var result: Result = Result.Failed("Could not reach the portal")
+    var step = "page"
+    var began = System.currentTimeMillis()
     var reached = false
+    // Only opening the page is retried. Repeating a registration could make a second account.
     for (attempt in 1..3) {
         try {
             open(network, "$HOST/").inputStream.use { it.readBytes() }
             reached = true
-            result = Portal { body -> post(network, body) }.login(details, savedAccount(context))
             break
         } catch (e: Exception) {
-            result = Result.Failed("Could not reach the portal (${e.javaClass.simpleName})")
             Thread.sleep(2000)
         }
     }
+    val result = if (!reached) Result.Failed("Could not reach the portal") else try {
+        val portal = Portal({ keep(context, it) }) { body ->
+            step = body.substringAfter("action=").substringBefore('&')
+            began = System.currentTimeMillis()
+            post(network, body)
+        }
+        portal.login(details, savedAccount(context))
+    } catch (e: Exception) {
+        val seconds = (System.currentTimeMillis() - began) / 1000
+        Result.Failed("Failed at '$step' after $seconds s (${e.javaClass.simpleName})")
+    }
     val words = when (val r = result) {
         is Result.LoggedIn -> {
-            prefs(context).edit().putString("login", r.account.login)
-                .putString("password", r.account.password).apply()
+            keep(context, r.account)
             // Ask Android to check again, which clears its "Sign in to network" alert.
             context.getSystemService(ConnectivityManager::class.java).reportNetworkConnectivity(network, true)
             "Logged in."
@@ -137,6 +147,9 @@ fun logIn(context: Context): String = synchronized(lock) {
     prefs(context).edit().putString("status", "$time: $words").apply()
     return words
 }
+
+private fun keep(context: Context, account: Account) =
+    prefs(context).edit().putString("login", account.login).putString("password", account.password).apply()
 
 private fun savedAccount(context: Context): Account? = prefs(context).run {
     val login = getString("login", null) ?: return null
