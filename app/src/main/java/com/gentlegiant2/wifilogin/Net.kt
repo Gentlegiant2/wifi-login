@@ -16,6 +16,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.webkit.WebSettings
 import java.net.CookieHandler
 import java.net.CookieManager
 import java.net.HttpURLConnection
@@ -112,7 +113,9 @@ fun logIn(context: Context): String = synchronized(lock) {
     // Only opening the page is retried. Repeating a registration could make a second account.
     for (attempt in 1..3) {
         try {
-            open(network, "$HOST/").inputStream.use { it.readBytes() }
+            open(network, "$HOST/")
+                .apply { setRequestProperty("User-Agent", WebSettings.getDefaultUserAgent(context)) }
+                .inputStream.use { it.readBytes() }
             reached = true
             break
         } catch (e: Exception) {
@@ -123,9 +126,11 @@ fun logIn(context: Context): String = synchronized(lock) {
         val portal = Portal({ keep(context, it) }) { body ->
             step = body.substringAfter("action=").substringBefore('&')
             began = System.currentTimeMillis()
-            post(network, body)
+            post(network, body, WebSettings.getDefaultUserAgent(context))
         }
         portal.login(details, savedAccount(context))
+    } catch (e: BadAnswer) {
+        Result.Failed("Unexpected reply at '$step': ${e.reply}")
     } catch (e: Exception) {
         val seconds = (System.currentTimeMillis() - began) / 1000
         Result.Failed("Failed at '$step' after $seconds s (${e.javaClass.simpleName})")
@@ -156,16 +161,21 @@ private fun savedAccount(context: Context): Account? = prefs(context).run {
     Account(login, getString("password", "")!!)
 }
 
-private fun post(network: Network, body: String): String {
+private fun post(network: Network, body: String, browser: String): String {
     val connection = open(network, "$HOST/portal_api.php")
     connection.requestMethod = "POST"
+    connection.setRequestProperty("User-Agent", browser)
+    connection.setRequestProperty("Origin", HOST)
     connection.doOutput = true
     connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
     connection.setRequestProperty("Accept", "application/json")
     connection.setRequestProperty("X-Requested-With", "XMLHttpRequest")
     connection.setRequestProperty("Referer", "$HOST/101/portal/")
     connection.outputStream.use { it.write(body.toByteArray()) }
-    return connection.inputStream.bufferedReader().use { it.readText() }
+    val code = connection.responseCode
+    val stream = if (code < 400) connection.inputStream else connection.errorStream
+    val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+    return if (code == 200) text else "HTTP $code ${connection.getHeaderField("Location").orEmpty()} $text"
 }
 
 private fun alert(context: Context, words: String) {
@@ -180,6 +190,7 @@ private fun alert(context: Context, words: String) {
         1,
         Notification.Builder(context, "failed").setSmallIcon(R.drawable.icon)
             .setContentTitle("Wi-Fi login failed").setContentText(words)
+            .setStyle(Notification.BigTextStyle().bigText(words))
             .setContentIntent(show).setAutoCancel(true).build(),
     )
 }

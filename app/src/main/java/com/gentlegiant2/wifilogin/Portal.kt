@@ -1,5 +1,6 @@
 package com.gentlegiant2.wifilogin
 
+import org.json.JSONException
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -9,6 +10,8 @@ data class Details(
 ) {
     val complete get() = listOf(last, first, email, company).all { it.isNotBlank() }
 }
+
+class BadAnswer(val reply: String) : Exception()
 
 data class Account(val login: String, val password: String)
 
@@ -24,9 +27,15 @@ class Portal(
     private val registered: (Account) -> Unit = {},
     private val post: (String) -> String,
 ) {
-    private fun send(vararg fields: Pair<String, String>) = JSONObject(
-        post(fields.joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" })
-    )
+    private fun send(vararg fields: Pair<String, String>): JSONObject {
+        val answer = post(fields.joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" })
+        return try {
+            JSONObject(answer.trim().removePrefix("\uFEFF"))
+        } catch (e: JSONException) {
+            val start = answer.replace(Regex("\\s+"), " ").trim().take(300)
+            throw BadAnswer(if (start.isEmpty()) "an empty reply" else start)
+        }
+    }
 
     fun login(details: Details, saved: Account?): Result {
         val start = send("action" to "init", "free_urls" to "")
